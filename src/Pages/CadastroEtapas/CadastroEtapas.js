@@ -1,0 +1,480 @@
+// src/Pages/CadastroEtapas/CadastroEtapas.js
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams, Link } from 'react-router-dom';
+import { getObraById, updateObra } from '../../services/obraService';
+
+import TituloH3 from '../../components/Titulos/TituloH3';
+import './CadastroEtapas.css';
+import InputForm from '../../components/Formulario/InputForm';
+
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faTrashCan } from '@fortawesome/free-solid-svg-icons';
+import { faSquareCaretDown, faSquareCaretUp } from '@fortawesome/free-regular-svg-icons';
+
+/* =========================
+   Helpers de status e datas
+   ========================= */
+const STATUS_OPTIONS = [
+  'Pendente',
+  'Em andamento',
+  'Concluída',
+  'Atrasada',
+  'Pausada',
+  'Aguardando material',
+];
+
+// garante "2025-10-28" -> Date sem fuso
+function toDate(iso) {
+  if (!iso) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+// tenta converter "28/10/2025" OU "2025-10-28" em "2025-10-28"
+function normalizeToISO(str) {
+  if (!str) return '';
+  // já está ISO
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+  // tenta dd/mm/aaaa
+  const m = str.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+  if (m) {
+    const [_, dd, mm, yyyy] = m;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  // último recurso: Date()
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  return '';
+}
+
+// calcula a diferença em dias entre ini e fim (ISO), mínimo 1
+function diffDias(iniISO, fimISO) {
+  const a = toDate(iniISO);
+  const b = toDate(fimISO);
+  if (!a || !b) return '';
+  if (b < a) return '';
+
+  const MS = 1000 * 60 * 60 * 24;
+  const dias = Math.ceil((b - a) / MS);
+
+  // se início == fim, queremos contar como 1 dia, não 0
+  return String(dias === 0 ? 1 : dias);
+}
+
+function isOverdue(e) {
+  const fim = toDate(e.dataFim || e.dataLimite);
+  if (!fim) return false;
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const concluida = (e.status || '').toLowerCase().startsWith('concl');
+  return !concluida && fim < hoje;
+}
+
+function deriveStatus(e) {
+  const s = (e.status || '').toLowerCase();
+  if (s) {
+    if (s.startsWith('concl')) return 'Concluída';
+    if (s.startsWith('paus')) return 'Pausada';
+    if (s.startsWith('aguard')) return 'Aguardando material';
+    if (s.startsWith('em ')) return 'Em andamento';
+    if (s.startsWith('atra')) return 'Atrasada';
+  }
+  if (isOverdue(e)) return 'Atrasada';
+  return e.status || 'Pendente';
+}
+
+export default function CadastroEtapas() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const obraId = Number(id);
+
+  const [obra, setObra] = useState(null);
+  const [etapas, setEtapas] = useState([]);
+  const [etapasExpandidas, setEtapasExpandidas] = useState([]);
+
+  const DRAFT_KEY = `etapas_draft_${id}`;
+
+  // modelo inicial
+  const initialEtapas = [
+    { nome: 'Pintura',       descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Alvenaria',     descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Elétrica',      descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Hidráulica',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Esquadrias',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Louças',        descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Revestimentos', descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Gesso',         descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Piso',          descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+  ];
+
+  // carregar obra e rascunho/dados prévios
+  useEffect(() => {
+    const o = getObraById(id);
+    if (!o) {
+      alert('Obra não encontrada.');
+      navigate('/obras');
+      return;
+    }
+    setObra(o);
+
+    // tenta rascunho
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (Array.isArray(draft) && draft.length) {
+      const normalizadoDraft = draft.map((e) => {
+        const iniISO = normalizeToISO(e.dataInicio);
+        const fimISO = normalizeToISO(e.dataFim);
+        return {
+          ...e,
+          dataInicio: iniISO,
+          dataFim: fimISO,
+          prazo: diffDias(iniISO, fimISO),
+          status: deriveStatus({
+            ...e,
+            dataInicio: iniISO,
+            dataFim: fimISO,
+          }),
+        };
+      });
+      setEtapas(normalizadoDraft);
+      return;
+    }
+
+    // etapas já salvas na obra
+    if (Array.isArray(o.etapas) && o.etapas.length) {
+      const normalizadas = o.etapas.map(e => {
+        const iniISO = normalizeToISO(e.dataInicio);
+        const fimISO = normalizeToISO(e.dataFim || e.dataLimite);
+        return {
+          nome: e.nome || e.titulo || '',
+          descricao: e.descricao || '',
+          prazo: diffDias(iniISO, fimISO),
+          dataInicio: iniISO,
+          dataFim: fimISO,
+          status: deriveStatus({
+            status: e.status || 'Pendente',
+            dataInicio: iniISO,
+            dataFim: fimISO,
+          }),
+        };
+      });
+      setEtapas(normalizadas);
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizadas));
+      return;
+    }
+
+    // senão, usa as iniciais
+    setEtapas(initialEtapas);
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(initialEtapas));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, navigate]);
+
+  // salva rascunho sempre que atualizar etapas
+  const saveDraft = (arr) => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(arr));
+  };
+
+  const toggleExpandir = (index) => {
+    setEtapasExpandidas(prev =>
+      prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index]
+    );
+  };
+
+  const atualizarCampo = (index, campo, valor) => {
+    const novas = [...etapas];
+    const etapaAtual = { ...novas[index], [campo]: valor };
+
+    // datas: normalizar e recalc pra prazo/status
+    if (campo === 'dataInicio' || campo === 'dataFim') {
+      const inicioISO = campo === 'dataInicio'
+        ? normalizeToISO(valor)
+        : normalizeToISO(etapaAtual.dataInicio);
+      const fimISO = campo === 'dataFim'
+        ? normalizeToISO(valor)
+        : normalizeToISO(etapaAtual.dataFim);
+
+      etapaAtual.dataInicio = inicioISO;
+      etapaAtual.dataFim = fimISO;
+      etapaAtual.prazo = diffDias(inicioISO, fimISO);
+      etapaAtual.status = deriveStatus(etapaAtual);
+    }
+
+    if (campo === 'status') {
+      etapaAtual.status = valor;
+    }
+
+    novas[index] = etapaAtual;
+
+    setEtapas(novas);
+    saveDraft(novas);
+  };
+
+  const adicionarEtapa = () => {
+    // impede várias etapas completamente vazias
+    const existeVazia = etapas.some(e =>
+      !e.nome && !e.descricao && !e.dataInicio && !e.dataFim
+    );
+    if (existeVazia) {
+      alert('Preencha ou remova a etapa em branco antes de adicionar outra.');
+      return;
+    }
+
+    const nova = {
+      nome: '',
+      descricao: '',
+      prazo: '',
+      dataInicio: '',
+      dataFim: '',
+      status: 'Pendente',
+    };
+
+    const novas = [nova, ...etapas];
+    setEtapas(novas);
+    setEtapasExpandidas(prev => [0, ...prev.map(i => i + 1)]);
+    saveDraft(novas);
+  };
+
+  const removerEtapa = (index) => {
+    const novas = etapas.filter((_, i) => i !== index);
+    setEtapas(novas);
+    setEtapasExpandidas(prev =>
+      prev
+        .filter(i => i !== index)
+        .map(i => (i > index ? i - 1 : i))
+    );
+    saveDraft(novas);
+  };
+
+  // valida só etapas com nome preenchido
+  const validar = () => {
+    if (!obra) return 'Obra não encontrada.';
+
+    const etapasPreenchidas = etapas.filter(
+      (e) => e.nome && e.nome.trim() !== ""
+    );
+
+    if (etapasPreenchidas.length === 0) {
+      return 'Adicione pelo menos uma etapa preenchida.';
+    }
+
+    // obrigatórios: nome, descrição, datas
+    const faltandoBasico = etapasPreenchidas.some((e) =>
+      !e.descricao ||
+      !e.dataInicio ||
+      !e.dataFim
+    );
+    if (faltandoBasico) {
+      return 'Preencha nome, descrição e datas (início e fim) em cada etapa.';
+    }
+
+    // coerência das datas
+    const datasInvalidas = etapasPreenchidas.some((e) => {
+      const ini = toDate(e.dataInicio);
+      const fim = toDate(e.dataFim);
+      return ini && fim && fim < ini;
+    });
+    if (datasInvalidas) {
+      return 'A Data Fim não pode ser menor que a Data Início.';
+    }
+
+    return null;
+  };
+
+  const salvarTudo = () => {
+    const erro = validar();
+    if (erro) {
+      alert(erro);
+      return;
+    }
+
+    // salva só etapas realmente preenchidas
+    const etapasPreenchidas = etapas.filter(
+      (e) => e.nome && e.nome.trim() !== ""
+    );
+
+    const etapasSalvar = etapasPreenchidas.map((e, i) => {
+      const statusFinal = deriveStatus(e);
+      return {
+        id: i + 1,
+        obraId,
+        titulo: e.nome,
+        descricao: e.descricao,
+        dataInicio: e.dataInicio,
+        dataLimite: e.dataFim,
+        prazo: Number(e.prazo) || undefined,
+        status: statusFinal,
+        aguardandoMaterial: /aguard/i.test(statusFinal),
+        responsavel: obra?.responsavelNome || '—',
+      };
+    });
+
+    // status geral da obra
+    const total = etapasSalvar.length;
+    const concluidas = etapasSalvar.filter(et => et.status === 'Concluída').length;
+    let statusObra = 'Em Andamento';
+    if (total && concluidas === total) statusObra = 'Concluída';
+    else if (etapasSalvar.some(et => et.status === 'Atrasada')) statusObra = 'Em Atraso';
+
+    // 1) Atualiza a obra
+    updateObra(id, { etapas: etapasSalvar, status: statusObra });
+
+    // 2) Atualiza storage global "etapas"
+    const todasEtapas = JSON.parse(localStorage.getItem('etapas') || '[]');
+    const semDaObra = todasEtapas.filter(e => String(e.obraId) !== String(obraId));
+    const novasEtapas = [...semDaObra, ...etapasSalvar];
+    localStorage.setItem('etapas', JSON.stringify(novasEtapas));
+
+    // limpa rascunho
+    localStorage.removeItem(DRAFT_KEY);
+
+    // volta p/ detalhes
+    navigate(`/detalhesObra/${id}`, { replace: true });
+  };
+
+  if (!obra) {
+    return (
+      <section className="container">
+        <TituloH3 value="Cadastro de Etapas da Obra" />
+        <p>Carregando dados da obra...</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="container">
+      <TituloH3 value={`Cadastro de Etapas — ${obra.nome || `Obra #${id}`}`} />
+
+      <div className="pages-section-background">
+        <div className="adicionar-etapa">
+          <button className="botao-retangular" onClick={adicionarEtapa}>
+            + Nova Etapa
+          </button>
+        </div>
+
+        <ul className="lista-etapas">
+          {etapas.map((etapa, index) => (
+            <li key={index} className="etapa-item">
+              <div className="linha-etapa">
+                <span>{etapa.nome || 'Etapa sem nome'}</span>
+                <div className="acoes-etapa">
+                  <button
+                    className="icone-botao"
+                    title="Remover etapa"
+                    onClick={() => removerEtapa(index)}
+                  >
+                    <FontAwesomeIcon icon={faTrashCan} size="lg" />
+                  </button>
+                  <button
+                    className="icone-botao"
+                    title={etapasExpandidas.includes(index) ? 'Recolher' : 'Expandir'}
+                    onClick={() => toggleExpandir(index)}
+                  >
+                    <FontAwesomeIcon
+                      icon={etapasExpandidas.includes(index) ? faSquareCaretUp : faSquareCaretDown}
+                      size="lg"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {etapasExpandidas.includes(index) && (
+                <div className="detalhes-etapa">
+                  {etapa.dataInicio &&
+                    etapa.dataFim &&
+                    toDate(etapa.dataFim) < toDate(etapa.dataInicio) && (
+                      <p className="erro-validacao">
+                        Data Fim não pode ser menor que Data Início
+                      </p>
+                    )}
+
+                  <InputForm
+                    className={`uma-coluna ${!etapa.nome ? 'input-com-erro' : ''}`}
+                    label="Nome da Etapa *"
+                    value={etapa.nome}
+                    required
+                    onChange={(e) => atualizarCampo(index, 'nome', e.target.value)}
+                  />
+
+                  <InputForm
+                    className="duas-colunas"
+                    type="textarea"
+                    label="Descrição *"
+                    value={etapa.descricao}
+                    required
+                    onChange={(e) => atualizarCampo(index, 'descricao', e.target.value)}
+                  />
+
+                  <div className="uma-coluna">
+                    <label className="input-label">Status</label>
+                    <select
+                      className="input-select"
+                      value={etapa.status || 'Pendente'}
+                      onChange={(e) => atualizarCampo(index, 'status', e.target.value)}
+                    >
+                      {STATUS_OPTIONS.map(opt => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <InputForm
+                    className="uma-coluna"
+                    label="Prazo (dias)"
+                    type="number"
+                    value={etapa.prazo}
+                    readOnly
+                  />
+
+                  <InputForm
+                    className="uma-coluna"
+                    label="Data Início *"
+                    type="date"
+                    value={etapa.dataInicio}
+                    required
+                    onChange={(e) => atualizarCampo(index, 'dataInicio', e.target.value)}
+                  />
+
+                  <InputForm
+                    className="uma-coluna"
+                    label="Data Fim *"
+                    type="date"
+                    value={etapa.dataFim}
+                    required
+                    onChange={(e) => atualizarCampo(index, 'dataFim', e.target.value)}
+                  />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="botoes-acoes">
+        <button
+          className="botao-retangular cancelar"
+          onClick={() => navigate(`/detalhesObra/${id}`)}
+        >
+          Voltar
+        </button>
+        <button className="botao-retangular seguir" onClick={salvarTudo}>
+          Salvar
+        </button>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <Link to={`/detalhesObra/${id}`} className="link-voltar">
+          Voltar para detalhes
+        </Link>
+      </div>
+    </section>
+  );
+}

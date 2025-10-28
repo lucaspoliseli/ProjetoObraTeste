@@ -1,0 +1,130 @@
+.container {
+  padding: 20px;
+  background-color: #ffffff;
+  color: #333;
+  font-family: Arial, sans-serif;
+}
+
+h1 {
+  color: #005f73;
+}
+
+p {
+  margin: 5px 0;
+}
+
+.link-voltar {
+  display: inline-block;
+  margin-top: 20px;
+  color: #0a9396;
+  text-decoration: none;
+}
+.link-voltar:hover {
+  text-decoration: underline;
+}
+
+.etapas-container {
+  margin-top: 40px;
+}
+
+/* ================== Tabela de etapas ================== */
+.tabela-etapas {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.tabela-etapas th, .tabela-etapas td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  text-align: center;
+}
+
+.tabela-etapas th {
+  background-color: #f5f5f5;
+}
+
+.etapas-container {
+  margin-top: 32px;
+}
+
+.etapas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.etapas-contagem {
+  font-size: 0.95rem;
+  color: #666;
+}
+
+.tabela-etapas {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.tabela-etapas th,
+.tabela-etapas td {
+  border: 1px solid #e6e6e6;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.tabela-etapas th {
+  background: #f7f9fb;
+  font-weight: 600;
+}
+
+.badge-status {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  line-height: 1;
+  background: #eee;
+}
+
+.badge-status.ok { background: #e6f6ec; color: #147d3f; }       /* Concluída */
+.badge-status.run { background: #e9f2ff; color: #1e5bb8; }      /* Em andamento */
+.badge-status.wait { background: #fff5e6; color: #a66300; }     /* Aguardando */
+.badge-status.pend { background: #f4f4f4; color: #555; }        /* Pendente */
+
+.etapas-vazio {
+  margin-top: 8px;
+  color: #777;
+}
+
+/* ================== Endereço (ObraInfo) ================== */
+/* Garante que o endereço fique visível e com aparência de link */
+.obra-info .endereco {
+  color: #111;
+}
+
+.obra-info .endereco a {
+  color: #0b6efd;              /* cor do link */
+  text-decoration: underline;  /* indica clicável */
+  font-weight: 500;
+}
+
+.obra-info .endereco a:visited {
+  color: #6f42c1;              /* opcional */
+}
+
+.obra-info .endereco a:hover {
+  text-decoration: none;       /* efeito hover */
+}
+
+.obra-info { margin-bottom: 12px; }
+.obra-info p { margin: 6px 0; }
+
+/* Se houver algum reset agressivo em outro lugar, pode usar:
+.container .obra-info .endereco a { color: #0b6efd !important; }
+*/
+
+
