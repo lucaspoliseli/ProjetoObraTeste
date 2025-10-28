@@ -104,17 +104,17 @@ export default function CadastroEtapas() {
 
   const DRAFT_KEY = `etapas_draft_${id}`;
 
-  // modelo inicial
+  // modelo inicial agora já vem com subetapas vazio
   const initialEtapas = [
-    { nome: 'Pintura',       descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Alvenaria',     descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Elétrica',      descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Hidráulica',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Esquadrias',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Louças',        descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Revestimentos', descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Gesso',         descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
-    { nome: 'Piso',          descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente' },
+    { nome: 'Pintura',       descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Alvenaria',     descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Elétrica',      descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Hidráulica',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Esquadrias',    descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Louças',        descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Revestimentos', descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Gesso',         descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
+    { nome: 'Piso',          descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
   ];
 
   // carregar obra e rascunho/dados prévios
@@ -127,7 +127,7 @@ export default function CadastroEtapas() {
     }
     setObra(o);
 
-    // tenta rascunho
+    // tenta rascunho do localStorage
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (Array.isArray(draft) && draft.length) {
       const normalizadoDraft = draft.map((e) => {
@@ -143,13 +143,14 @@ export default function CadastroEtapas() {
             dataInicio: iniISO,
             dataFim: fimISO,
           }),
+          subetapas: Array.isArray(e.subetapas) ? e.subetapas : [],
         };
       });
       setEtapas(normalizadoDraft);
       return;
     }
 
-    // etapas já salvas na obra
+    // etapas já salvas na obra (carrega inclusive subetapas se já tiverem)
     if (Array.isArray(o.etapas) && o.etapas.length) {
       const normalizadas = o.etapas.map(e => {
         const iniISO = normalizeToISO(e.dataInicio);
@@ -165,6 +166,7 @@ export default function CadastroEtapas() {
             dataInicio: iniISO,
             dataFim: fimISO,
           }),
+          subetapas: Array.isArray(e.subetapas) ? e.subetapas : [],
         };
       });
       setEtapas(normalizadas);
@@ -172,10 +174,9 @@ export default function CadastroEtapas() {
       return;
     }
 
-    // senão, usa as iniciais
+    // se não tem nada salvo ainda, usa as iniciais
     setEtapas(initialEtapas);
     localStorage.setItem(DRAFT_KEY, JSON.stringify(initialEtapas));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate]);
 
   // salva rascunho sempre que atualizar etapas
@@ -193,7 +194,7 @@ export default function CadastroEtapas() {
     const novas = [...etapas];
     const etapaAtual = { ...novas[index], [campo]: valor };
 
-    // datas: normalizar e recalc pra prazo/status
+    // datas: normalizar e recalcular prazo/status
     if (campo === 'dataInicio' || campo === 'dataFim') {
       const inicioISO = campo === 'dataInicio'
         ? normalizeToISO(valor)
@@ -235,6 +236,7 @@ export default function CadastroEtapas() {
       dataInicio: '',
       dataFim: '',
       status: 'Pendente',
+      subetapas: [],
     };
 
     const novas = [nova, ...etapas];
@@ -251,6 +253,59 @@ export default function CadastroEtapas() {
         .filter(i => i !== index)
         .map(i => (i > index ? i - 1 : i))
     );
+    saveDraft(novas);
+  };
+
+  /* =========================
+     SUBETAPAS
+     ========================= */
+
+  // adicionar uma subetapa vazia dentro de uma etapa específica
+  const adicionarSubetapa = (indexEtapa) => {
+    const novas = [...etapas];
+    const atual = { ...novas[indexEtapa] };
+
+    const subetapasAtualizadas = Array.isArray(atual.subetapas)
+      ? [...atual.subetapas]
+      : [];
+
+    subetapasAtualizadas.push({
+      nome: '',
+      status: 'Pendente',
+    });
+
+    atual.subetapas = subetapasAtualizadas;
+    novas[indexEtapa] = atual;
+
+    setEtapas(novas);
+    saveDraft(novas);
+  };
+
+  // atualizar nome/status da subetapa
+  const atualizarSubetapaCampo = (indexEtapa, indexSub, campo, valor) => {
+    const novas = [...etapas];
+    const etapaAlvo = { ...novas[indexEtapa] };
+
+    const subCopy = etapaAlvo.subetapas.map((s, i) =>
+      i === indexSub ? { ...s, [campo]: valor } : s
+    );
+
+    etapaAlvo.subetapas = subCopy;
+    novas[indexEtapa] = etapaAlvo;
+
+    setEtapas(novas);
+    saveDraft(novas);
+  };
+
+  // remover subetapa específica
+  const removerSubetapa = (indexEtapa, indexSub) => {
+    const novas = [...etapas];
+    const etapaAlvo = { ...novas[indexEtapa] };
+
+    etapaAlvo.subetapas = etapaAlvo.subetapas.filter((_, i) => i !== indexSub);
+
+    novas[indexEtapa] = etapaAlvo;
+    setEtapas(novas);
     saveDraft(novas);
   };
 
@@ -314,6 +369,13 @@ export default function CadastroEtapas() {
         status: statusFinal,
         aguardandoMaterial: /aguard/i.test(statusFinal),
         responsavel: obra?.responsavelNome || '—',
+
+        // 👇 agora também salvamos as subetapas
+        subetapas: (e.subetapas || []).map((sub, subIndex) => ({
+          id: `${i + 1}.${subIndex + 1}`,
+          nome: sub.nome,
+          status: sub.status || 'Pendente',
+        })),
       };
     });
 
@@ -451,6 +513,75 @@ export default function CadastroEtapas() {
                     required
                     onChange={(e) => atualizarCampo(index, 'dataFim', e.target.value)}
                   />
+
+                  {/* =========================
+                      BLOCO DE SUBETAPAS
+                      ========================= */}
+                  <div className="subetapas-bloco">
+                    <div className="subetapas-header">
+                      <h4>Subetapas</h4>
+                      <button
+                        className="botao-retangular pequeno"
+                        onClick={() => adicionarSubetapa(index)}
+                      >
+                        + Subetapa
+                      </button>
+                    </div>
+
+                    {(!etapa.subetapas || etapa.subetapas.length === 0) && (
+                      <p className="subetapa-vazia">
+                        Nenhuma subetapa adicionada ainda.
+                      </p>
+                    )}
+
+                    {etapa.subetapas && etapa.subetapas.length > 0 && (
+                      <ul className="lista-subetapas">
+                        {etapa.subetapas.map((sub, subIndex) => (
+                          <li key={subIndex} className="subetapa-item">
+                            <div className="subetapa-linha">
+                              <InputForm
+                                className="uma-coluna"
+                                label="Nome da Subetapa"
+                                value={sub.nome}
+                                onChange={(e) =>
+                                  atualizarSubetapaCampo(index, subIndex, 'nome', e.target.value)
+                                }
+                              />
+
+                              <div className="uma-coluna">
+                                <label className="input-label">Status</label>
+                                <select
+                                  className="input-select"
+                                  value={sub.status || 'Pendente'}
+                                  onChange={(e) =>
+                                    atualizarSubetapaCampo(
+                                      index,
+                                      subIndex,
+                                      'status',
+                                      e.target.value
+                                    )
+                                  }
+                                >
+                                  {STATUS_OPTIONS.map(opt => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <button
+                                className="icone-botao remover-subetapa"
+                                title="Remover subetapa"
+                                onClick={() => removerSubetapa(index, subIndex)}
+                              >
+                                <FontAwesomeIcon icon={faTrashCan} />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {/* ========================= */}
                 </div>
               )}
             </li>
